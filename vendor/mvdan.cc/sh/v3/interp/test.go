@@ -8,22 +8,24 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 
 	"golang.org/x/term"
 
 	"mvdan.cc/sh/v3/expand"
+	"mvdan.cc/sh/v3/internal"
 	"mvdan.cc/sh/v3/syntax"
 )
 
 // non-empty string is true, empty string is false
 func (r *Runner) bashTest(ctx context.Context, expr syntax.TestExpr, classic bool) string {
+	// Nested test expressions are on the Go stack like nested statements.
+	r.stmtDepth++
+	defer func() { r.stmtDepth-- }()
 	switch x := expr.(type) {
 	case *syntax.Word:
-		if classic {
-			// In the classic "test" mode, we already expanded and
-			// split the list of words, so don't redo that work.
-			return r.document(x)
-		}
+		// In the classic "test" mode, the words were already expanded,
+		// and are kept as-is; see [expandedWord].
 		return r.literal(x)
 	case *syntax.ParenTest:
 		return r.bashTest(ctx, x.X, classic)
@@ -39,9 +41,15 @@ func (r *Runner) bashTest(ctx context.Context, expr syntax.TestExpr, classic boo
 				}
 			} else { // [[
 				pattern := r.pattern(yw)
-				if match(pattern, str) == (x.Op != syntax.TsNoMatch) {
+				if r.match(pattern, str) == (x.Op != syntax.TsNoMatch) {
 					return "1"
 				}
+			}
+			return ""
+		case syntax.TsReMatch:
+			str := r.literal(x.X.(*syntax.Word))
+			if r.binTest(ctx, x.Op, str, r.regexpWord(x.Y.(*syntax.Word))) {
+				return "1"
 			}
 			return ""
 		}
@@ -58,9 +66,43 @@ func (r *Runner) bashTest(ctx context.Context, expr syntax.TestExpr, classic boo
 	return ""
 }
 
+// regexpWord expands the right-hand side of [[ str =~ regexp ]]. Like in
+// Bash, quoted parts match literally, including escaped characters.
+func (r *Runner) regexpWord(word *syntax.Word) string {
+	var sb strings.Builder
+	for _, wp := range word.Parts {
+		switch wp := wp.(type) {
+		case *syntax.Lit:
+			s := wp.Value
+			for {
+				before, escaped, after, ok := internal.CutEscape(s)
+				if !ok {
+					break
+				}
+				sb.WriteString(before)
+				sb.WriteString(regexp.QuoteMeta(escaped))
+				s = after
+			}
+			sb.WriteString(s)
+		default:
+			str := r.literal(&syntax.Word{Parts: []syntax.WordPart{wp}})
+			switch wp.(type) {
+			case *syntax.SglQuoted, *syntax.DblQuoted:
+				str = regexp.QuoteMeta(str)
+			}
+			sb.WriteString(str)
+		}
+	}
+	return sb.String()
+}
+
 func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y string) bool {
 	switch op {
 	case syntax.TsReMatch:
+		if len(y) > internal.MaxPatternSize {
+			r.expandErr(internal.ErrPatternTooLarge)
+			return false
+		}
 		re, err := regexp.Compile(y)
 		if err != nil {
 			r.exit.code = 2
@@ -77,20 +119,22 @@ func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y st
 		}
 		r.setVar("BASH_REMATCH", vr)
 		return true
-	case syntax.TsNewer:
+	case syntax.TsNewer, syntax.TsOlder:
 		info1, err1 := r.stat(ctx, x)
 		info2, err2 := r.stat(ctx, y)
-		if err1 != nil || err2 != nil {
+		// -ot is the mirror of -nt, so swap the operands and share the logic.
+		if op == syntax.TsOlder {
+			info1, info2, err1, err2 = info2, info1, err2, err1
+		}
+		// True if the first operand exists and the second does not,
+		// or if both exist and the first is newer.
+		if err1 != nil {
 			return false
+		}
+		if err2 != nil {
+			return true
 		}
 		return info1.ModTime().After(info2.ModTime())
-	case syntax.TsOlder:
-		info1, err1 := r.stat(ctx, x)
-		info2, err2 := r.stat(ctx, y)
-		if err1 != nil || err2 != nil {
-			return false
-		}
-		return info1.ModTime().Before(info2.ModTime())
 	case syntax.TsDevIno:
 		info1, err1 := r.stat(ctx, x)
 		info2, err2 := r.stat(ctx, y)
@@ -129,13 +173,6 @@ func (r *Runner) statMode(ctx context.Context, name string, mode os.FileMode) bo
 	return err == nil && info.Mode()&mode != 0
 }
 
-// These are copied from x/sys/unix as we can't import it here.
-const (
-	access_R_OK = 0x4
-	access_W_OK = 0x2
-	access_X_OK = 0x1
-)
-
 func (r *Runner) unTest(ctx context.Context, op syntax.UnTestOperator, x string) bool {
 	switch op {
 	case syntax.TsExists:
@@ -166,14 +203,17 @@ func (r *Runner) unTest(ctx context.Context, op syntax.UnTestOperator, x string)
 	case syntax.TsGIDSet:
 		return r.statMode(ctx, x, os.ModeSetgid)
 	case syntax.TsModif:
-		r.errf("unsupported unary test op: %v\n", op)
-		return false
+		info, err := r.stat(ctx, x)
+		if err != nil {
+			return false
+		}
+		return info.ModTime().After(getAtime(info))
 	case syntax.TsRead:
-		return r.access(ctx, r.absPath(x), access_R_OK) == nil
+		return r.access(ctx, x, AccessRead) == nil
 	case syntax.TsWrite:
-		return r.access(ctx, r.absPath(x), access_W_OK) == nil
+		return r.access(ctx, x, AccessWrite) == nil
 	case syntax.TsExec:
-		return r.access(ctx, r.absPath(x), access_X_OK) == nil
+		return r.access(ctx, x, AccessExec) == nil
 	case syntax.TsNoEmpty:
 		info, err := r.stat(ctx, x)
 		return err == nil && info.Size() > 0

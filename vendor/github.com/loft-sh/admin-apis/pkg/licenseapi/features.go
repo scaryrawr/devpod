@@ -10,6 +10,8 @@ const (
 
 	ConnectedClusters FeatureName = "connected-clusters" // Connected Clusters
 
+	FleetObservability FeatureName = "fleet-observability" // Fleet Observability
+
 	Secrets FeatureName = "secrets" // Secrets Sync
 
 	Apps FeatureName = "apps" // Apps
@@ -18,6 +20,8 @@ const (
 
 	OIDCProvider FeatureName = "oidc-provider" // Platform as OIDC Provider
 
+	MultiTenancy FeatureName = "multi-tenancy" // Multi-Tenancy
+
 	VirtualCluster FeatureName = "vclusters" // Virtual Cluster Management
 
 	VirtualClusterProDistroImage FeatureName = "vcp-distro-image" // Security-Hardened vCluster Image
@@ -25,6 +29,8 @@ const (
 	VirtualClusterProDistroBuiltInCoreDNS FeatureName = "vcp-distro-built-in-coredns" // Built-In CoreDNS
 
 	PrivateNodesVpn FeatureName = "private-nodes-vpn" // Private Nodes VPN
+
+	NodeProfiles FeatureName = "node-profiles" // Node Profiles
 
 	VirtualClusterProDistroPrivateNodes FeatureName = "vcp-distro-private-nodes" // Private Nodes
 
@@ -118,6 +124,8 @@ const (
 
 	AutoNodesMetal3 FeatureName = "auto-nodes-metal3" // Metal3 Node Provider
 
+	AutoNodesNICo FeatureName = "auto-nodes-nico" // NICo Node Provider
+
 	VirtualClusterProDistroGenericSync FeatureName = "vcp-distro-generic-sync" // Generic Sync
 
 	VirtualClusterProDistroSyncPatches FeatureName = "vcp-distro-sync-patches" // Sync Patches
@@ -157,14 +165,17 @@ func GetFeatures() []FeatureName {
 		ClusterAccess,
 		ClusterRoles,
 		ConnectedClusters,
+		FleetObservability,
 		Secrets,
 		Apps,
 		Namespaces,
 		OIDCProvider,
+		MultiTenancy,
 		VirtualCluster,
 		VirtualClusterProDistroImage,
 		VirtualClusterProDistroBuiltInCoreDNS,
 		PrivateNodesVpn,
+		NodeProfiles,
 		VirtualClusterProDistroPrivateNodes,
 		PrivateNodesAutoNodes,
 		Standalone,
@@ -211,6 +222,7 @@ func GetFeatures() []FeatureName {
 		AutoNodesTerraform,
 		AutoNodesClusterapi,
 		AutoNodesMetal3,
+		AutoNodesNICo,
 		VirtualClusterProDistroGenericSync,
 		VirtualClusterProDistroSyncPatches,
 		VirtualClusterProDistroTranslatePatches,
@@ -248,6 +260,11 @@ func GetAllFeatures() []*Feature {
 			Module:      "platform",
 		},
 		{
+			DisplayName: "Fleet Observability",
+			Name:        "fleet-observability",
+			Module:      "platform",
+		},
+		{
 			DisplayName: "Secrets Sync",
 			Name:        "secrets",
 			Module:      "platform",
@@ -268,6 +285,11 @@ func GetAllFeatures() []*Feature {
 			Module:      "platform",
 		},
 		{
+			DisplayName: "Multi-Tenancy",
+			Name:        "multi-tenancy",
+			Module:      "platform",
+		},
+		{
 			DisplayName: "Virtual Cluster Management",
 			Name:        "vclusters",
 			Module:      "vcluster",
@@ -285,6 +307,11 @@ func GetAllFeatures() []*Feature {
 		{
 			DisplayName: "Private Nodes VPN",
 			Name:        "private-nodes-vpn",
+			Module:      "vcluster",
+		},
+		{
+			DisplayName: "Node Profiles",
+			Name:        "node-profiles",
 			Module:      "vcluster",
 		},
 		{
@@ -515,6 +542,11 @@ func GetAllFeatures() []*Feature {
 		{
 			DisplayName: "Metal3 Node Provider",
 			Name:        "auto-nodes-metal3",
+			Module:      "auto-nodes",
+		},
+		{
+			DisplayName: "NICo Node Provider",
+			Name:        "auto-nodes-nico",
 			Module:      "auto-nodes",
 		},
 		{
