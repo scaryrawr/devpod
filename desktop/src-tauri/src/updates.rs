@@ -15,8 +15,7 @@ use tokio::fs::File;
 use ts_rs::TS;
 
 const UPDATE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 10);
-const RELEASES_URL: &str = "https://update-server.devpod.sh/releases";
-const FALLBACK_RELEASES_URL: &str = "https://api.github.com/repos/loft-sh/devpod/releases";
+const RELEASES_URL: &str = "https://api.github.com/repos/scaryrawr/devpod/releases";
 
 #[derive(Error, Debug)]
 pub enum UpdateError {
@@ -209,22 +208,26 @@ impl<'a> UpdateHelper<'a> {
                             update.current_version, new_version,
                         );
                         info!("Starting to download");
-                        if let Err(err) = update
+                        match update
                             .download_and_install(on_chunk, on_download_fininshed)
                             .await
                         {
-                            error!("Failed to download and install update: {}", err);
+                            Ok(()) => {
+                                let window_helper = WindowHelper::new(self.app_handle.clone());
+                                let _ = window_helper.new_update_ready_window();
+
+                                let state = self.app_handle.state::<AppState>();
+                                let mut pending_update_state = state.pending_update.lock().unwrap();
+                                *pending_update_state = None;
+
+                                let mut update_installed_state =
+                                    state.update_installed.lock().unwrap();
+                                *update_installed_state = true;
+                            }
+                            Err(err) => {
+                                error!("Failed to download and install update: {}", err);
+                            }
                         }
-
-                        let window_helper = WindowHelper::new(self.app_handle.clone());
-                        let _ = window_helper.new_update_ready_window();
-
-                        let state = self.app_handle.state::<AppState>();
-                        let mut pending_update_state = state.pending_update.lock().unwrap();
-                        *pending_update_state = None;
-
-                        let mut update_installed_state = state.update_installed.lock().unwrap();
-                        *update_installed_state = true;
                     } else {
                         match self.update_app_releases(new_version).await {
                             Ok(release) => {
@@ -267,7 +270,7 @@ impl<'a> UpdateHelper<'a> {
     }
 
     pub async fn fetch_releases_from_url(&self, url: &str) -> anyhow::Result<Vec<Release>> {
-        let client = Client::builder().user_agent("loft-sh/devpod").build()?;
+        let client = Client::builder().user_agent("scaryrawr/devpod").build()?;
 
         let response = client
             .request(Method::GET, url)
@@ -294,19 +297,8 @@ impl<'a> UpdateHelper<'a> {
     }
 
     pub async fn fetch_releases(&self) -> anyhow::Result<Releases> {
-        debug!("Querying releases from update server: {}", RELEASES_URL);
-        let releases = match self.fetch_releases_from_url(RELEASES_URL).await {
-            Ok(releases) => releases,
-            Err(_) => {
-                debug!("Query from main update server failed. Querying from fallback URL: {}", FALLBACK_RELEASES_URL);
-                match self.fetch_releases_from_url(FALLBACK_RELEASES_URL).await {
-                    Ok(releases) => releases,
-                    Err(e2) => {
-                        return Err(e2).context("No endpoint delivered updates.");
-                    }
-                }
-            }
-        };
+        debug!("Querying releases from GitHub: {}", RELEASES_URL);
+        let releases = self.fetch_releases_from_url(RELEASES_URL).await?;
 
         let releases = &releases
             .into_iter()

@@ -184,19 +184,17 @@ jobs:
           set -euo pipefail
 
           app_version="${VERSION#v}"
-          tauri_config="{\"version\":\"$app_version\"}"
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
-            echo "TAURI_SIGNING_PRIVATE_KEY is not set; desktop updater artifacts will not be created."
-            tauri_config="{\"version\":\"$app_version\",\"bundle\":{\"createUpdaterArtifacts\":false}}"
+            echo "TAURI_SIGNING_PRIVATE_KEY must be configured to sign desktop updates." >&2
+            exit 1
           fi
 
           DEVPOD_VERSION="$VERSION" pnpm cli:build
           pnpm tauri build \
             --ci \
-            --no-sign \
             --target "$TAURI_TARGET_TRIPLE" \
             --bundles "${{ matrix.bundles }}" \
-            --config "$tauri_config"
+            --config "{\"version\":\"$app_version\",\"bundle\":{\"windows\":{\"signCommand\":null}}}"
 
       - name: Collect desktop release assets
         shell: bash
@@ -264,18 +262,18 @@ jobs:
 
           const dist = "dist"
           const files = fs.readdirSync(dist)
-          if (!files.some((file) => file.endsWith(".sig"))) {
-            console.log("No signed desktop updater artifacts found; skipping latest.json generation.")
-            process.exit(0)
-          }
-
           const tag = process.env.TAG
           const releaseBase = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${encodeURIComponent(tag)}/`
           const platforms = [
             {
               key: "linux-x86_64",
               prefix: "desktop-linux-amd64-",
-              updaterSuffixes: [".AppImage.tar.gz"],
+              updaterSuffixes: [".AppImage"],
+            },
+            {
+              key: "linux-x86_64-deb",
+              prefix: "desktop-linux-amd64-",
+              updaterSuffixes: [".deb"],
             },
             {
               key: "darwin-x86_64",
@@ -290,7 +288,17 @@ jobs:
             {
               key: "windows-x86_64",
               prefix: "desktop-windows-amd64-",
-              updaterSuffixes: [".msi.zip", ".nsis.zip"],
+              updaterSuffixes: ["-setup.exe"],
+            },
+            {
+              key: "windows-x86_64-nsis",
+              prefix: "desktop-windows-amd64-",
+              updaterSuffixes: ["-setup.exe"],
+            },
+            {
+              key: "windows-x86_64-msi",
+              prefix: "desktop-windows-amd64-",
+              updaterSuffixes: [".msi"],
             },
           ]
 
