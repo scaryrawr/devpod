@@ -61,10 +61,6 @@ jobs:
             asset: devpod-linux-arm64
           - runner: ubuntu-latest
             goos: darwin
-            goarch: amd64
-            asset: devpod-darwin-amd64
-          - runner: ubuntu-latest
-            goos: darwin
             goarch: arm64
             asset: devpod-darwin-arm64
           - runner: windows-latest
@@ -118,10 +114,6 @@ jobs:
             target: x86_64-unknown-linux-gnu
             asset: desktop-linux-amd64
             bundles: appimage,deb
-          - runner: macos-latest
-            target: x86_64-apple-darwin
-            asset: desktop-darwin-amd64
-            bundles: dmg
           - runner: macos-latest
             target: aarch64-apple-darwin
             asset: desktop-darwin-arm64
@@ -274,11 +266,6 @@ jobs:
               key: "linux-x86_64-deb",
               prefix: "desktop-linux-amd64-",
               updaterSuffixes: [".deb"],
-            },
-            {
-              key: "darwin-x86_64",
-              prefix: "desktop-darwin-amd64-",
-              updaterSuffixes: [".app.tar.gz"],
             },
             {
               key: "darwin-aarch64",
